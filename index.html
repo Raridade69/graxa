@@ -26,6 +26,7 @@ button:focus-visible{outline:3px solid var(--c2);outline-offset:2px}
 <style>
 #shop{height:100%;display:flex;flex-direction:column}#app.tight h1{font-size:0!important}#app.tight .top{gap:5px}
 #left{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
+*{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}#app,#app *,.sheet,.sheet *{-webkit-user-select:none;user-select:none}
 #view{position:relative;flex:1;min-height:0;background:#cfc8ba;overflow:hidden;touch-action:none}
 #view canvas{display:block;position:absolute;inset:0}
 .top{padding:10px 14px;display:flex;justify-content:space-between;align-items:center}
@@ -1259,6 +1260,19 @@ const CFG=[['da','Câmbio na arrancada','No automático o carro troca sozinho, m
 const cfgUi=()=>$('cfgC').innerHTML=CFG.map(([k,t,d,o])=>`<div><span><b>${t}</b><small>${d}</small></span><span class="row">${o.map(([n,v])=>`<button class="chip" data-cf="${k}" data-v="${v}" aria-pressed="${G[k]==v}">${n}</button>`).join('')}</span></div>`).join('');
 $('cfgB').onclick=()=>{cfgUi();$('cfg').hidden=false};$('cfgX').onclick=()=>$('cfg').hidden=true;$('cfgC').onclick=e=>{const b=e.target.closest('button');if(b){G[b.dataset.cf]=+b.dataset.v;save();cfgUi();if(b.dataset.cf=='vb')G.vb?buzzDemo():NAT?NAT.vib.postMessage({p:[0],f:true}):navigator.vibrate&&navigator.vibrate(0)}};
 
+// ===== Sem lupa do iPhone =====
+// O iOS abre a lupa em "toca, toca e segura" mesmo com user-select:none; só para se o segundo toque for cancelado.
+// Na corrida e no carro 3D todo toque é cancelado; nos menus, só o segundo toque rápido no mesmo lugar, para a rolagem continuar.
+{const O={passive:false,capture:true},T=new Map();let lt=0,lx=0,ly=0;
+ addEventListener('touchstart',e=>{const t=e.target;if(!t||!t.closest||t.closest('input'))return;const q=e.changedTouches[0],now=performance.now(),kill=!!t.closest('#track,#circ,#view')||now-lt<600&&Math.hypot(q.clientX-lx,q.clientY-ly)<60;
+  if(kill&&e.cancelable)e.preventDefault();for(const c of e.changedTouches)T.set(c.identifier,{x:c.clientX,y:c.clientY,t:now,m:0,k:kill&&e.defaultPrevented,el:t})},O);
+ addEventListener('touchmove',e=>{for(const c of e.changedTouches){const a=T.get(c.identifier);if(a&&Math.hypot(c.clientX-a.x,c.clientY-a.y)>12)a.m=1}},{passive:true,capture:true});
+ addEventListener('touchend',e=>{for(const c of e.changedTouches){const a=T.get(c.identifier);T.delete(c.identifier);if(!a||a.m)continue;const now=performance.now();if(now-a.t<400){lt=now;lx=c.clientX;ly=c.clientY}
+   // o toque cancelado não vira clique sozinho: faz o clique aqui
+   if(a.k){const b=a.el.closest('button,label,a');if(!(b&&b.disabled)&&a.el.isConnected){if(e.cancelable)e.preventDefault();a.el.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window}))}}}},O);
+ addEventListener('touchcancel',e=>{for(const c of e.changedTouches)T.delete(c.identifier)},true);
+ for(const n of['selectstart','contextmenu','dblclick'])addEventListener(n,e=>{if(!(e.target.closest&&e.target.closest('input')))e.preventDefault()},true);
+ for(const n of['gesturestart','gesturechange'])addEventListener(n,e=>e.preventDefault(),{passive:false})}
 // ===== Modo desenvolvedor: só para o dono =====
 // aqui fica só a impressão digital do código; o código em si não está no arquivo
 const OWK='graxa-dono',OWS='f754b669cd3a9acb',OWH='d5da99eceff1d709f910a93d20f70c7658f251ec0c2569a35c8825a4a91e1cd9';let OWN=false,owN=0,owT=0,owC='',owD=G.dev;G.dev=false;
