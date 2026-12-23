@@ -1,0 +1,36 @@
+name: App para iPhone
+on:
+  push:
+    branches: [main]
+    paths: ['ios/**', '.github/workflows/iphone.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  ipa:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Montar o app
+        run: |
+          set -euo pipefail
+          A=Payload/Graxa.app; mkdir -p "$A" as.xcassets/AppIcon.appiconset
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          xcrun -sdk iphoneos swiftc -O -target arm64-apple-ios15.0 -sdk "$SDK" ios/main.swift -o "$A/Graxa"
+          cp index.html "$A/"
+          sed "s/BUILD/${{ github.run_number }}/" ios/Info.plist > "$A/Info.plist"
+          sips -s format png ios/icone-1024.png --out as.xcassets/AppIcon.appiconset/i.png >/dev/null
+          echo '{"images":[{"filename":"i.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' > as.xcassets/AppIcon.appiconset/Contents.json
+          xcrun actool as.xcassets --compile "$A" --platform iphoneos --minimum-deployment-target 15.0 --app-icon AppIcon --target-device iphone --target-device ipad --output-partial-info-plist part.plist >/dev/null
+          /usr/libexec/PlistBuddy -c "Merge part.plist" "$A/Info.plist"
+          plutil -convert binary1 "$A/Info.plist"; plutil -lint "$A/Info.plist"
+          printf 'APPL????' > "$A/PkgInfo"
+          ls -la "$A"; file "$A/Graxa"
+          zip -qry Graxa.ipa Payload
+      - name: Entregar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view app >/dev/null 2>&1 || gh release create app --title "Oficina do Graxa para iPhone" --notes "Arquivo do app para instalar com o Sideloadly ou o AltStore." --target main
+          gh release upload app Graxa.ipa --clobber

@@ -1257,12 +1257,12 @@ $('snd').onclick=()=>{G.mute=!G.mute;save();stats();if(G.mute)hush()};
 // ===== Definições =====
 const CFG=[['da','Câmbio na arrancada','No automático o carro troca sozinho, mas sem o bônus da troca perfeita.',[['Manual',0],['Automático',1]]],['man','Câmbio no circuito','No manual, use os botões + e −.',[['Manual',1],['Automático',0]]],['q','Gráficos do circuito','Automático baixa a qualidade se o celular não acompanhar.',[['Automático',0],['Alto',1],['Leve',2]]],['dn','Danos','Lata amassa, para-choque cai e roda enverga nos circuitos e no drift.',[['Ligado',1],['Desligado',0]]],['vb','Vibração do telefone','Toque em Ligada para sentir: primeiro a zebra, depois fora da pista. No iPhone depende da versão do iOS.',[['Ligada',1],['Desligada',0]]]];
 const cfgUi=()=>$('cfgC').innerHTML=CFG.map(([k,t,d,o])=>`<div><span><b>${t}</b><small>${d}</small></span><span class="row">${o.map(([n,v])=>`<button class="chip" data-cf="${k}" data-v="${v}" aria-pressed="${G[k]==v}">${n}</button>`).join('')}</span></div>`).join('');
-$('cfgB').onclick=()=>{cfgUi();$('cfg').hidden=false};$('cfgX').onclick=()=>$('cfg').hidden=true;$('cfgC').onclick=e=>{const b=e.target.closest('button');if(b){G[b.dataset.cf]=+b.dataset.v;save();cfgUi();if(b.dataset.cf=='vb')G.vb?buzzDemo():navigator.vibrate&&navigator.vibrate(0)}};
+$('cfgB').onclick=()=>{cfgUi();$('cfg').hidden=false};$('cfgX').onclick=()=>$('cfg').hidden=true;$('cfgC').onclick=e=>{const b=e.target.closest('button');if(b){G[b.dataset.cf]=+b.dataset.v;save();cfgUi();if(b.dataset.cf=='vb')G.vb?buzzDemo():NAT?NAT.vib.postMessage({p:[0],f:true}):navigator.vibrate&&navigator.vibrate(0)}};
 
 // ===== Modo desenvolvedor: só para o dono =====
 // aqui fica só a impressão digital do código; o código em si não está no arquivo
 const OWK='graxa-dono',OWS='f754b669cd3a9acb',OWH='d5da99eceff1d709f910a93d20f70c7658f251ec0c2569a35c8825a4a91e1cd9';let OWN=false,owN=0,owT=0,owC='',owD=G.dev;G.dev=false;
-const owChk=async c=>{try{const e=new TextEncoder(),k=await crypto.subtle.importKey('raw',e.encode(c),'PBKDF2',false,['deriveBits']),b=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:e.encode(OWS),iterations:200000},k,256);return[...new Uint8Array(b)].map(v=>v.toString(16).padStart(2,'0')).join('')==OWH}catch(e){return false}};
+const owChk=async c=>{try{const N=window.webkit&&webkit.messageHandlers&&webkit.messageHandlers.dono;if(N)return await N.postMessage({c,s:OWS})==OWH;const e=new TextEncoder(),k=await crypto.subtle.importKey('raw',e.encode(c),'PBKDF2',false,['deriveBits']),b=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:e.encode(OWS),iterations:200000},k,256);return[...new Uint8Array(b)].map(v=>v.toString(16).padStart(2,'0')).join('')==OWH}catch(e){return false}};
 const owSet=v=>{OWN=v;$('dev').style.display=v?'':'none';if(!v)G.dev=false};
 const owUi=m=>{$('ownT').textContent=m||(owC.padEnd(12,'·').match(/.{4}/g).join(' '))};
 $('ownK').innerHTML=[1,2,3,4,5,6,7,8,9,0].map(i=>`<button data-n="${i}">${i}</button>`).join('')+'<button data-n="x" style="grid-column:span 2">Apagar</button>';
@@ -1577,9 +1577,10 @@ function crash(q,i,nx,nz,sp){
   if(sp>6&&Math.abs(lz)>.25){const w=(fr||lx>-.05?0:2)+(sd>0?1:0),b=d.w[w];d.w[w]=Math.min(1,b+(sp-4)/15);c.ws.forEach((o,j)=>{if((o.f?0:2)+(o.s>0?1:0)==w)G3.circ.bend(c,j,d.w[w])});if(me&&b<.25&&d.w[w]>=.25&&V.mt<1){V.msg='Roda '+WN[w]+' envergou';V.mt=1.9}}
 }
 // vibração do telefone: Android usa navigator.vibrate; iPhone usa o toque do interruptor do Safari, quando o iOS deixa
-const IOSV=!navigator.vibrate&&typeof HTMLInputElement!='undefined'&&'switch' in HTMLInputElement.prototype;let bzT=0,swL=null,swN=[];
+const NAT=window.webkit&&webkit.messageHandlers&&webkit.messageHandlers.vib?webkit.messageHandlers:null;const IOSV=!NAT&&!navigator.vibrate&&typeof HTMLInputElement!='undefined'&&'switch' in HTMLInputElement.prototype;let bzT=0,swL=null,swN=[];
 const tick1=()=>{try{if(!swL){const i=document.createElement('input');i.type='checkbox';i.id='hapt';i.setAttribute('switch','');swL=document.createElement('label');swL.htmlFor='hapt';i.style.display=swL.style.display='none';document.body.append(i,swL)}swL.click()}catch(e){}};
 function buzz(p,f){if(!G.vb)return;const L=[].concat(p),t=performance.now();
+  if(NAT){if(!f&&t<bzT)return;bzT=t+L.reduce((a,b)=>a+b,0);try{NAT.vib.postMessage({p:L,f:!!f})}catch(e){}return}
   if(IOSV){if(f){swN.forEach(clearTimeout);swN=[]}else if(t<bzT)return;let a=0;L.forEach((d,i)=>{if(i%2==0&&d>0){const n=Math.max(1,Math.round(d/28));for(let k=0;k<n;k++)swN.push(setTimeout(tick1,a+k*28))}a+=d});bzT=t+a;if(swN.length>40)swN=swN.slice(-20);return}
   if(!navigator.vibrate||!f&&t<bzT)return;bzT=t+L.reduce((a,b)=>a+b,0);try{navigator.vibrate(p)}catch(e){}}
 // demonstração nas Definições: um segundo de zebra, pausa, um segundo de terra
