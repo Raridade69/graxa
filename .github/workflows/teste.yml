@@ -1,0 +1,28 @@
+name: Teste no iPhone simulado
+on:
+  push:
+    branches: [main]
+    paths: ['ios/main.swift', '.github/workflows/teste.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sim:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Abrir o app e fotografar
+        run: |
+          set -euo pipefail
+          A=Graxa.app; mkdir -p $A
+          xcrun -sdk iphonesimulator swiftc -O -target arm64-apple-ios15.0-simulator -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" ios/main.swift -o $A/Graxa
+          cp index.html $A/; sed "s/BUILD/1/;s/iPhoneOS/iPhoneSimulator/" ios/Info.plist > $A/Info.plist
+          codesign -s - --force $A
+          ID=$(xcrun simctl list devices available | grep -E "iPhone 1[5-9]" | head -1 | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl boot $ID; xcrun simctl bootstatus $ID -b >/dev/null
+          xcrun simctl install $ID $A; xcrun simctl launch $ID io.github.raridade69.graxa
+          for n in 1 2; do sleep 35; xcrun simctl io $ID screenshot s$n.png; sips -Z 900 -s format jpeg -s formatOptions 45 s$n.png --out s$n.jpg >/dev/null; echo "FOTO$n $(base64 -i s$n.jpg | tr -d '\n')"; done
+          D=$(xcrun simctl get_app_container $ID io.github.raridade69.graxa data); ls -la "$D/Library/Application Support" || true
+          xcrun simctl terminate $ID io.github.raridade69.graxa; xcrun simctl launch $ID io.github.raridade69.graxa; sleep 25; xcrun simctl io $ID screenshot s3.png; sips -Z 900 -s format jpeg -s formatOptions 45 s3.png --out s3.jpg >/dev/null; echo "FOTO3 $(base64 -i s3.jpg | tr -d '\n')"
+          ls ~/Library/Logs/DiagnosticReports | grep -i graxa || echo SEM_CRASH
