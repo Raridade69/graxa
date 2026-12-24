@@ -291,7 +291,7 @@ function step(c,dt){
   c.t+=dt;c.sh=Math.max(0,c.sh-dt);c.bo=Math.max(0,c.bo-dt);
   const r=c.v/(GF[c.g]*c.vt),rr=c.g==0&&c.th?Math.max(r,.55):Math.max(r,.13);c.rpm=Math.min(1,rr)*LIM;
   let f=rr>=1?0:Math.max(.2,1-1.9*(rr-.88)**2)*(1-(c.lag||0)*Math.min(1,Math.max(0,(.88-rr)/.4)));
-  let F=c.sh>0||!c.th?-(c.th||c.cl?0:c.v*c.m*.05):Math.min(c.hp*745.7*.85*f/Math.max(c.v,2.5),c.mu*c.m*9.81*.75*c.df)*(c.bo>0?1.07:1);
+  let F=c.sh>0||!c.th?-(c.th||c.cl?0:c.v*c.m*.05):Math.min(c.hp*745.7*.85*f/Math.max(c.v,2.5),c.mu*c.m*9.81*.75*c.df)*(c.bo>0?1.07:1)*(c.lw>0?.68:1);c.lw=Math.max(0,(c.lw||0)-dt);
   if(c.v<16)F*=c.lq;
   if(c.br)F-=c.mu*c.m*9.81*.85*c.bk;
   c.v=Math.max(0,c.v+(F-.6*c.cd*c.v*c.v)/c.m*dt);c.x+=c.v*dt;
@@ -1547,7 +1547,7 @@ const fire=(me,k=1)=>{const x=me?G.eq.exh:Z.r.eq.exh,e=me?eng:eng2,f=fxO(x,me?G.
 const gasOn=v=>{if(Z&&Z.bm)v=false;if(Z){if(Z.hold&&!v&&Z.rpm>4600){Z.back=cdG().bk+2+Math.floor(Math.random()*4);if(eng)eng.blow()}Z.hold=v}gas.classList.toggle('dn',v)};
 const cluOn=v=>{if(Z)Z.clu=v;$('clu').classList.toggle('dn',v)},brkOn=v=>{if(Z)Z.brk=v;$('brk').classList.toggle('dn',v)},allOff=()=>{gasOn(false);cluOn(false);brkOn(false)};
 const gear=d=>{if(!Z||Z.ph!=1||Z.a.done||Z.bm)return;const q=d>0?shift(Z.a):shiftDown(Z.a);if(!q)return;if(q!='Giro alto'){fire(1);if(d>0&&eng)eng.blow()}
-  if(q=='Perfeita'){Z.per++;Z.cut=1;say(q);blip(900,.12,'triangle',.07,1500)}else if(d>0&&q=='Atrasada')stress();else say(q=='Cedo'?'Cedo demais':q)};
+  if(q=='Perfeita'){Z.per++;Z.cut=1;say(q);blip(900,.12,'triangle',.07,1500)}else if(d>0&&q=='Atrasada')stress();else{if(d>0){const e=q=='Cedo';Z.a.lw=(e?1.35:.95)+Z.a.sh;Z.a.v*=e?.95:.97}say(q=='Cedo'?'Cedo demais':q)}};
 // trocas no vermelho castigam o motor: 1 acende a luz, 2 solta fumaça, 3 explode
 const nzS=(d,v,f0,f1)=>{const a=ac();if(!a)return;const n=Math.floor(a.sampleRate*d),B=a.createBuffer(1,n,a.sampleRate),q=B.getChannelData(0);for(let i=0;i<n;i++)q[i]=Math.random()*2-1;const o=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain(),t=a.currentTime;o.buffer=B;f.type='lowpass';f.frequency.setValueAtTime(f0,t);f.frequency.exponentialRampToValueAtTime(f1,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(f).connect(g).connect(a.destination);o.start()};
 function stress(){const e=++Z.eh,a=Z.a;if(e==1){a.hp*=.97;say('Atrasada: luz do motor',1.3);blip(420,.16,'square',.07);setTimeout(()=>Z&&blip(420,.16,'square',.07),230)}else if(e==2){a.hp*=.86;say('Atrasada: motor fumando',1.4);nzS(.5,.25,900,200)}
@@ -1560,21 +1560,21 @@ const toShop=()=>{Z=null;hush();allOff();$('end').hidden=$('track').hidden=true;
 const HK={Space:gasOn,ArrowUp:gasOn,ArrowDown:brkOn,KeyS:brkOn,KeyC:cluOn,ShiftLeft:cluOn};
 addEventListener('keydown',e=>{if(!Z)return;const k=e.code;if(HK[k]){e.preventDefault();if(!e.repeat)HK[k](true)}else if(!e.repeat&&(k=='ArrowRight'||k=='KeyE'||k=='Equal'||k=='NumpadAdd'))gear(1);else if(!e.repeat&&(k=='ArrowLeft'||k=='KeyQ'||k=='Minus'||k=='NumpadSubtract'))gear(-1)});
 addEventListener('keyup',e=>{if(Z&&HK[e.code]){e.preventDefault();HK[e.code](false)}});
-let prev=0,acc=0;const ZL=[.52,.68];
+let prev=0,acc=0;const ZL=[.52,.68],ZW=[.55,.64]; // largada e aquecimento
 function loop(t){
   if(!Z)return;const dt=prev?Math.min(.05,(t-prev)/1000):0;prev=t;Z.t+=dt;Z.mt-=dt;Z.cut-=dt*1.3;
   Z.fc-=dt;Z.pc-=dt;const a=Z.a,b=Z.b;
   // motor solto (na largada ou com a embreagem): sobe até o limite e corta o giro
-  const free=Z.ph==0||Z.clu;if(free){const on=Z.hold&&Z.fc<=0;Z.rpm=cl(Z.rpm+(on?(Z.clu?10500:5600):Z.hold?-9500:-5200)*dt,1000,LIM);if(on&&Z.rpm>LIM*(Z.ph==0&&G.st.cdi==3?.635:.98)){Z.fc=cdG().ct;fire(1)}}
+  const free=Z.ph==0||Z.clu;if(free){const on=Z.hold&&Z.fc<=0;{const w=Z.ph==0&&Z.wm,lo=Z.rpm<LIM*.47,wb=w?900*Math.sin(Z.t*3.3)+700*Math.sin(Z.t*7.9+1):0;Z.rpm=cl(Z.rpm+(w?(on?(lo?5200:2700):Z.hold?-9500:-2500)+wb*(lo?0:1):on?(Z.clu?10500:5600):Z.hold?-9500:-5200)*dt,1000,LIM)}if(on&&Z.rpm>LIM*(Z.ph==0&&!Z.wm&&G.st.cdi==3?.635:.98)){Z.fc=cdG().ct;fire(1)}}
   else if(Z.hold&&a.rpm>=LIM*.995&&a.sh<=0&&Z.pc<=0){Z.pc=.035+cdG().ct;fire(1)}
   if(Z.back>0&&Z.pc<=0){Z.back--;Z.pc=.06+.1*Math.random();fire(1,.8)}
   if(Z.ph==0){
     // aquecimento: com o carro preso no lugar, o acelerador gira as rodas de trás
-    const bo=Z.hold&&(Z.wm||Z.brk)&&Z.rpm>2500,sm1=(x,l,k)=>Z.puff.push({x:x-1.45-Math.random()*.25,y:.08,r:(.12+.1*Math.random())*k,a:.85,l,vx:-1.6-Math.random()*1.4});
-    if(bo){Z.tc=Math.min(150,Z.tc+(11+15*Z.rpm/LIM)*dt);Z.rot+=Z.rpm*.006*dt;Z.sm=(Z.sm||0)-dt;if(Z.sm<=0){Z.sm=.06;sm1(a.x,0,.8+Z.tc/90)}}else Z.tc=Math.max(25,Z.tc-(Z.wm?1.5:2.2)*dt);
+    const rf=Z.rpm/LIM,bo=(Z.wm?Z.wr<.8&&(Z.hold||Z.wr>0&&Z.wt>.5):Z.hold&&Z.brk)&&Z.rpm>2500,sm1=(x,l,k)=>Z.puff.push({x:x-1.45-Math.random()*.25,y:.08,r:(.12+.1*Math.random())*k,a:.85,l,vx:-1.6-Math.random()*1.4});
+    if(bo){Z.tc=Math.min(150,Z.tc+(rf<ZW[0]?5:rf<=ZW[1]?19:31)*dt);Z.rot+=Z.rpm*.006*dt;Z.sm=(Z.sm||0)-dt;if(Z.sm<=0){Z.sm=.06;sm1(a.x,0,.8+Z.tc/90)}}else Z.tc=Math.max(25,Z.tc-(Z.wm?1.5:2.2)*dt);
     if(Z.wm&&Z.wt>.5&&Z.wt<4){Z.rrot+=36*dt;Z.sr=(Z.sr||0)-dt;if(Z.sr<=0){Z.sr=.09;sm1(b.x,1,1.1)}}
     Z.br+=((Z.wm&&Z.wt<4?5200:3800)+1200*Math.sin(Z.t*5)-Z.br)*dt*6;
-    if(Z.wm){Z.wt+=dt;Z.wr=bo?0:Z.wr+dt;if(Z.wr>.3&&(Z.tc>=50||Z.wt>16)||Z.wt>22){Z.wm=false;Z.l=0;Z.rpm=1500}}else Z.l+=dt;
+    if(Z.wm){Z.wt+=dt;Z.wr=Z.hold?0:Z.wr+dt;if(Z.wr>.8&&(Z.tc>=50||Z.wt>16)||Z.wt>22){Z.wm=false;Z.l=0;Z.rpm=1500}}else Z.l+=dt;
     const n=Z.wm?-1:Math.floor((Z.l-1.3)/.7);if(n!=Z.lastL&&n>=0){Z.lastL=n;blip(n<3?520:1040,n<3?.12:.4)}
     if(n>=3){const f=Z.rpm/LIM;let q=1,m='Largada perfeita';if(f<ZL[0]){q=cl(.72+.28*f/ZL[0],.72,.95);m='Pouco giro'}else if(f>ZL[1]){q=.8;m='Patinou'}else{Z.per++;Z.cut=1}a.lq=q;a.mu*=tyK(Z.tc);Z.ty=Z.tc<72?'Pneu frio: patinando':Z.tc<=105?'Pneu no ponto':'Pneu passou do ponto';Z.tyt=1.6;say(m,1.1);Z.ph=1}
   }else{
@@ -1590,7 +1590,7 @@ function loop(t){
   for(const p of Z.puff){p.r+=dt*.42;p.a-=dt*.75;p.y+=dt*.28;p.x+=(p.vx||-.6)*dt}Z.puff=Z.puff.filter(p=>p.a>0);
   for(const f of[Z.fa,Z.fb])for(let i=f.length;i--;)if((f[i].t+=dt)>f[i].d)f.splice(i,1);
   Z.rot+=Z.a.v*dt/WR;Z.rrot+=Z.b.v*dt/WR;
-  const g=a.g,z=zone(g),sf=Z.a.rpm/LIM;$('gp').classList.toggle('hit',Z.ph==1&&g<4&&!Z.a.done&&sf>=z[0]&&sf<z[1]&&!Z.bm&&Z.a.sh<=0);gas.classList.toggle('hit',Z.ph==0&&!Z.wm&&Z.rpm/LIM>=ZL[0]&&Z.rpm/LIM<=ZL[1]);
+  const g=a.g,z=zone(g),sf=Z.a.rpm/LIM;$('gp').classList.toggle('hit',Z.ph==1&&g<4&&!Z.a.done&&sf>=z[0]&&sf<z[1]&&!Z.bm&&Z.a.sh<=0);{const q=Z.wm?ZW:ZL;gas.classList.toggle('hit',Z.ph==0&&Z.rpm/LIM>=q[0]&&Z.rpm/LIM<=q[1])}
   if(eng)eng.set(Z.rpm,Z.hold&&Z.fc<=0&&a.sh<=0?1:.12);if(eng2)eng2.set(Z.br,Z.ph&&b.sh<=0?1:.5);scene();gauge();requestAnimationFrame(loop);
 }
 function fit(cv,c){const d=Math.min(2,devicePixelRatio||1),w=cv.clientWidth,h=cv.clientHeight;if(cv.width!=Math.round(w*d)||cv.height!=Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d)}c.setTransform(d,0,0,d,0,0);return[w,h]}
@@ -1691,7 +1691,7 @@ function scene(){
   if(!Z.wm&&(!Z.ph||a.t<.9)){const n=Z.lastL,x=w/2,y=52,q=cl(h/12,26,42);c.fillStyle=INK;c.fillRect(x-q*2.3,y,q*4.6,q*1.2);for(let i=0;i<4;i++){const on=i<3?n>=i&&n<3:n>=3;c.fillStyle=on?(i<3?'#f2b23a':'#35c46a'):'#4b454a';c.beginPath();c.arc(x+(i-1.5)*q*1.08,y+q*.6,q*.4,0,7);c.fill()}}
   const txt=(m,y,f,z,X0=w/2)=>{c.font=`800 ${z}px "Saira Condensed",sans-serif`;c.textAlign='center';c.lineWidth=7;c.lineJoin='round';c.strokeStyle=INK;c.strokeText(m,X0,y);c.fillStyle=f;c.fillText(m,X0,y)};
   if(Z.ph==0){const T=Z.tc,ok=T>=72&&T<=105,z=cl(h*.066,22,36);
-    if(Z.wm)txt(T>105?'Passou do ponto, solte!':ok?'Agora: solte o acelerador':T<30?'Aqueça os pneus: segure o acelerador':'Aquecendo…',h*.3,T>105?'#ff6a4a':ok?'#7fe0a0':'#fff',z);else txt('Acelere e mantenha o ponteiro no verde',h*.36,'#fff',z);
+    if(Z.wm)txt(T>105?'Passou do ponto, solte!':ok?'Pneu no ponto: solte de vez':T<30&&Z.rpm<LIM*.5?'Aqueça os pneus: acelere':Z.rpm>LIM*ZW[1]?'Giro alto: alivie':Z.rpm<LIM*ZW[0]?'Giro baixo: acelere':'Isso, segure aí',h*.3,T>105?'#ff6a4a':ok?'#7fe0a0':'#fff',z);else txt('Acelere e mantenha o ponteiro no verde',h*.36,'#fff',z);
     // termômetro do pneu
     const W=Math.min(w*.42,330),x0=w/2-W/2,y0=Z.wm?h*.36:h*.4,H=16,X=t=>x0+W*cl((t-25)/115);c.fillStyle=INK;c.fillRect(x0-4,y0-4,W+8,H+8);for(const[a,b,f]of[[25,72,'#4f8fd0'],[72,105,'#35c46a'],[105,140,'#d92b2b']]){c.fillStyle=f;c.fillRect(X(a),y0,X(b)-X(a),H)}c.fillStyle='#fff';c.strokeStyle=INK;c.lineWidth=2.5;c.beginPath();c.moveTo(X(T),y0+H*.55);c.lineTo(X(T)-9,y0+H+11);c.lineTo(X(T)+9,y0+H+11);c.closePath();c.fill();c.stroke();txt('Pneu '+Math.round(T)+' °C',y0+H+34,'#fff',20)}
   if(Z.ph==1&&Z.tyt>0&&!(Z.mt>0&&Z.bm))txt(Z.ty,h*.3+cl(h*.09,30,46),Z.ty=='Pneu no ponto'?'#7fe0a0':'#ffc25e',cl(h*.055,18,28),Z.cut>0?w*.36:w/2);
@@ -1710,17 +1710,24 @@ function boomA(c,sx,near,u){const m=Z.bm,a=Z.a,f=1-cl((m.s-1.4)/2.4),X0=sx(a.x+1
   if(m.s<=0)return;
   // corre da direita, para em frente ao capô, apaga e comemora
   const run=cl(m.s/1.3),gx=sx(a.x+mix(9.5,3.35,1-(1-run)**1.6)),mv=run<1,sp=!mv&&m.s<4.1,y=near+u*.2,ln=(w,...P)=>{for(const[q,k]of[[w+u*.035,INK],[w]]){c.lineWidth=q;c.strokeStyle=k||ln.k;c.beginPath();P.forEach((v,i)=>i?c.lineTo(v[0]*u,v[1]*u):c.moveTo(v[0]*u,v[1]*u));c.stroke()}};
-  if(sp){for(let i=0;i<26;i++){const q=(t*1.9+hsh(i))%1,X=gx-u*(.78+q*1.25),Y=y-u*(.62+.1*q)+Math.sin(i*5+t*9)*u*.09*q+u*(hsh(i*3)-.5)*.5*q;c.globalAlpha=.95-q*.55;c.fillStyle=i%3?'#fff':'#dfe9f5';c.beginPath();c.arc(X,Y,u*(.04+.17*q),0,7);c.fill()}c.globalAlpha=1}
+  if(sp){for(let i=0;i<26;i++){const q=(t*1.9+hsh(i))%1,X=gx-u*(.8+q*1.2),Y=y-u*(.57+.12*q)+Math.sin(i*5+t*9)*u*.09*q+u*(hsh(i*3)-.5)*.5*q;c.globalAlpha=.95-q*.55;c.fillStyle=i%3?'#fff':'#dfe9f5';c.beginPath();c.arc(X,Y,u*(.04+.17*q),0,7);c.fill()}c.globalAlpha=1}
   if(m.s>1.8){const k=cl((m.s-1.8)/2);c.fillStyle='#f4f8ff';for(let i=0;i<16;i++){c.beginPath();c.arc(sx(a.x+.55+1.6*hsh(i*3)),near-u*(.66+.12*hsh(i*7)),u*(.06+.12*hsh(i*9))*k,0,7);c.fill()}for(let i=0;i<14;i++){c.beginPath();c.ellipse(sx(a.x+.6+2.2*hsh(i*5)),near+u*(.12+.08*hsh(i)),u*(.12+.14*hsh(i*11))*k,u*.05*k,0,0,7);c.fill()}}
   c.save();c.translate(gx,y-(mv?Math.abs(Math.sin(t*15))*u*.07:0));c.lineCap=c.lineJoin='round';const w=mv?Math.sin(t*15):0;
   ln.k='#8b93a4';ln(u*.06,[.18,-.42],[.42,-.5+.08*Math.sin(t*6)],[.46,-.72]);ln.k='#2f5876';ln(u*.13,[-.07,-.36],[-.09+.17*w,-.09]);ln(u*.13,[.08,-.36],[.1-.17*w,-.09]);ln.k='#2a2630';ln(u*.09,[-.1+.17*w,-.05],[-.2+.17*w,-.05]);ln(u*.09,[.09-.17*w,-.05],[-.01-.17*w,-.05]);
   c.fillStyle='#2f5876';c.strokeStyle=INK;c.lineWidth=u*.028;c.beginPath();c.ellipse(0,-.5*u,.2*u,.25*u,0,0,7);c.fill();c.stroke();c.fillStyle='#e9ecf1';c.beginPath();c.ellipse(-.07*u,-.6*u,.1*u,.1*u,0,0,7);c.fill();
   if(m.s>4.1){ln.k='#8b93a4';ln(u*.08,[-.12,-.62],[-.32,-.86-.05*Math.sin(t*12)]);ln(u*.08,[.12,-.62],[.32,-.86-.05*Math.sin(t*12)])}
-  // extintor
-  {const ex=m.s>4.1?-.42:-.26,ey=m.s>4.1?0:-.3;c.fillStyle='#d92b2b';c.beginPath();c.rect((ex-.09)*u,(ey-.34)*u,.18*u,.34*u);c.fill();c.stroke();c.fillStyle='#fff';c.fillRect((ex-.09)*u,(ey-.22)*u,.18*u,.08*u);c.fillStyle='#2a2630';c.fillRect((ex-.05)*u,(ey-.42)*u,.1*u,.08*u);if(m.s<=4.1){ln.k='#2a2630';ln(u*.045,[ex,ey-.4],[ex-.2,ey-.44],[ex-.36,ey-.32],[ex-.5,ey-.32]);ln.k='#8b93a4';ln(u*.08,[-.06,-.64],[ex-.32,ey-.34]);ln(u*.08,[.1,-.62],[ex+.06,ey-.18])}}
+  // extintor: cilindro, rótulo, manômetro, alavanca, mangueira e difusor
+  {const dn=m.s>4.1,ex=dn?-.52:-.27,ey=dn?.02:-.13+(mv?.03*w:0),X=v=>v*u,Y=v=>v*u,P=(f,...q)=>{c.beginPath();q.forEach((v,i)=>i?c.lineTo(X(ex+v[0]),Y(ey+v[1])):c.moveTo(X(ex+v[0]),Y(ey+v[1])));c.closePath();c.fillStyle=f;c.fill();c.lineWidth=u*.022;c.strokeStyle=INK;c.stroke()};
+   const hx=dn?[[-.02,-.56],[-.2,-.5],[-.19,-.24],[-.13,-.12]]:[[-.03,-.56],[-.15,-.62],[-.24,-.56],[-.28,-.43]],HZ=()=>{for(const[q,k]of[[.075,INK],[.042,'#3b3743']]){c.lineWidth=q*u;c.strokeStyle=k;c.beginPath();c.moveTo(X(ex+hx[0][0]),Y(ey+hx[0][1]));c.bezierCurveTo(...hx.slice(1).flatMap(v=>[X(ex+v[0]),Y(ey+v[1])]));c.stroke()}};
+   HZ();c.beginPath();c.moveTo(X(ex-.125),Y(ey-.02));c.lineTo(X(ex-.125),Y(ey-.36));c.bezierCurveTo(X(ex-.125),Y(ey-.47),X(ex-.05),Y(ey-.49),X(ex),Y(ey-.49));c.bezierCurveTo(X(ex+.05),Y(ey-.49),X(ex+.125),Y(ey-.47),X(ex+.125),Y(ey-.36));c.lineTo(X(ex+.125),Y(ey-.02));c.quadraticCurveTo(X(ex),Y(ey+.03),X(ex-.125),Y(ey-.02));c.closePath();c.fillStyle='#e02a22';c.fill();c.save();c.clip();c.fillStyle='#a81618';c.fillRect(X(ex+.055),Y(ey-.5),X(.1),X(.6));c.fillStyle='#ff8a7a';c.fillRect(X(ex-.09),Y(ey-.42),X(.03),X(.36));c.fillStyle='#fdf6e4';c.fillRect(X(ex-.13),Y(ey-.29),X(.26),X(.17));c.restore();c.lineWidth=u*.026;c.strokeStyle=INK;c.stroke();
+   c.fillStyle='#e8481a';c.beginPath();c.moveTo(X(ex-.04),Y(ey-.145));c.quadraticCurveTo(X(ex-.075),Y(ey-.21),X(ex),Y(ey-.275));c.quadraticCurveTo(X(ex+.075),Y(ey-.21),X(ex+.04),Y(ey-.145));c.closePath();c.fill();
+   P('#8b9098',[-.045,-.48],[-.045,-.56],[.045,-.56],[.045,-.48]);P('#2a2630',[-.05,-.555],[.17,-.575],[.17,-.61],[-.05,-.605]);P('#2a2630',[-.05,-.62],[.16,-.69],[.175,-.655],[-.03,-.59]);c.beginPath();c.arc(X(ex+.06),Y(ey-.515),u*.03,0,7);c.fillStyle='#fff';c.fill();c.lineWidth=u*.014;c.stroke();
+   if(dn)P('#2a2630',[-.16,-.13],[-.1,-.13],[-.08,.0],[-.18,.0]);else{P('#2a2630',[-.25,-.47],[-.25,-.39],[-.5,-.33],[-.5,-.53]);
+    // braços curtos: uma pata na alavanca, outra no difusor
+    ln.k='#7f8797';ln(u*.085,[.1,-.63],[.03,-.57],[ex+.12,ey-.6]);ln(u*.085,[-.1,-.6],[-.2,-.5],[ex-.2,ey-.44]);for(const[a,b]of[[ex+.12,ey-.6],[ex-.2,ey-.44]]){c.beginPath();c.arc(X(a),Y(b),u*.058,0,7);c.fillStyle='#e9ecf1';c.fill();c.lineWidth=u*.022;c.strokeStyle=INK;c.stroke()}}}
   c.translate(0,-.98*u);c.scale(.3*u,.3*u);catHead(c,{fur:'#7f8797',x:m.s>4.1?'happy':'open',gog:true});c.restore()}
 function gauge(){
-  const c=Y,[w,h]=fit(tach,c),R=Math.min(w*.4,h*.8),cx=w/2,cy=h-14,A=f=>Math.PI+f*Math.PI,z=Z.ph==0?ZL:Z.a.g<Z.a.mg?zone(Z.a.g):null;c.clearRect(0,0,w,h);c.beginPath();c.arc(cx,cy+4,R+18,Math.PI*.98,Math.PI*.02);c.closePath();c.fillStyle='#231d22e8';c.fill();
+  const c=Y,[w,h]=fit(tach,c),R=Math.min(w*.4,h*.8),cx=w/2,cy=h-14,A=f=>Math.PI+f*Math.PI,z=Z.ph==0?Z.wm?ZW:ZL:Z.a.g<Z.a.mg?zone(Z.a.g):null;c.clearRect(0,0,w,h);c.beginPath();c.arc(cx,cy+4,R+18,Math.PI*.98,Math.PI*.02);c.closePath();c.fillStyle='#231d22e8';c.fill();
   const arc=(a,b,f,l,r=R)=>{c.beginPath();c.arc(cx,cy,r,A(a),A(b));c.lineWidth=l;c.strokeStyle=f;c.stroke()};
   arc(0,1,'#4c464b',18);if(Z.ph&&z){arc(z[0]-YL,z[0],'#ffc23a',18);arc(z[1],1,'#d92b2b',18)}else arc(.97,1,'#d92b2b',18);if(z)arc(z[0],z[1],'#35c46a',18);
   // luz do motor no painel
